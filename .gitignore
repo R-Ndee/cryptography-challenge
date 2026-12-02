@@ -1,0 +1,58 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+.npm/
+
+# Build and test outputs
+dist/
+build/
+coverage/
+.nyc_output/
+apps/*/dist/
+apps/*/coverage/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Databases and local data
+*.db
+*.sqlite
+*.sqlite3
+*.log
+logs/
+postgres-data/
+pgdata/
+
+# Prisma temporary/generated artifacts
+.prisma/
+prisma/*.db
+prisma/*.sqlite
+prisma/*.sqlite3
+
+# IDE/editor
+.vscode/
+.idea/
+*.code-workspace
+.history/
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Runtime/process artifacts
+.runtime/
+*.pid
+*.seed
+tmp/
+temp/
+
+AGENT_PROGRESS.md
+docs/
+LAPORAN_UAS_CRYPTEX.md

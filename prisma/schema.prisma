@@ -1,0 +1,183 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String             @id @default(uuid()) @db.Uuid
+  email         String             @unique
+  username      String             @unique
+  passwordHash  String
+  displayName   String
+  status        String             @default("active")
+  createdAt     DateTime           @default(now())
+  publicKeys    UserPublicKey[]
+  keyBackups    KeyBackup[]
+  memberships   GroupMember[]
+  refreshSessions RefreshSession[]
+  ownedGroups   Group[]            @relation("OwnedGroups")
+  sentGroupMessages GroupMessage[] @relation("SentGroupMessages")
+  sentPrivateMessages PrivateMessage[]
+  privateWraps  PrivateKeyWrap[]
+  groupWraps    GroupKeyWrap[]
+}
+
+model UserPublicKey {
+  id                 String @id @default(uuid()) @db.Uuid
+  userId             String @db.Uuid
+  spkiBase64Url      String
+  fingerprintSha256  String
+  algorithm          String
+  active             Boolean @default(true)
+  createdAt          DateTime @default(now())
+  revokedAt          DateTime?
+  user               User @relation(fields: [userId], references: [id])
+  backups            KeyBackup[]
+  groupWraps         GroupKeyWrap[]
+  privateWraps       PrivateKeyWrap[]
+}
+
+model KeyBackup {
+  id             String @id @default(uuid()) @db.Uuid
+  userId         String @db.Uuid
+  publicKeyId    String @db.Uuid
+  encryptedPkcs8 String
+  salt           String
+  iv             String
+  iterations     Int
+  cipherVersion  String
+  createdAt      DateTime @default(now())
+  user           User @relation(fields: [userId], references: [id])
+  publicKey      UserPublicKey @relation(fields: [publicKeyId], references: [id])
+}
+
+model RefreshSession {
+  id        String @id @default(uuid()) @db.Uuid
+  userId    String @db.Uuid
+  tokenHash String @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  user      User @relation(fields: [userId], references: [id])
+}
+
+model Group {
+  id           String @id @default(uuid()) @db.Uuid
+  name         String
+  description  String?
+  ownerId      String @db.Uuid
+  joinCodeHash String @unique
+  status       String @default("active")
+  createdAt    DateTime @default(now())
+  owner        User @relation("OwnedGroups", fields: [ownerId], references: [id])
+  members      GroupMember[]
+  epochs       GroupEpoch[]
+  messages     GroupMessage[]
+}
+
+model GroupMember {
+  groupId   String @db.Uuid
+  userId    String @db.Uuid
+  role      String
+  joinedAt  DateTime @default(now())
+  removedAt DateTime?
+  group     Group @relation(fields: [groupId], references: [id])
+  user      User @relation(fields: [userId], references: [id])
+  @@id([groupId, userId])
+  @@index([userId, removedAt])
+}
+
+model GroupEpoch {
+  id        String @id @default(uuid()) @db.Uuid
+  groupId   String @db.Uuid
+  generation Int
+  createdBy String @db.Uuid
+  status    String @default("active")
+  createdAt DateTime @default(now())
+  group     Group @relation(fields: [groupId], references: [id])
+  wraps     GroupKeyWrap[]
+  messages  GroupMessage[]
+  @@unique([groupId, generation])
+}
+
+model GroupKeyWrap {
+  id            String @id @default(uuid()) @db.Uuid
+  epochId       String @db.Uuid
+  userId        String @db.Uuid
+  publicKeyId   String @db.Uuid
+  wrappedKey    String
+  wrapAlgorithm String
+  createdAt     DateTime @default(now())
+  epoch         GroupEpoch @relation(fields: [epochId], references: [id])
+  user          User @relation(fields: [userId], references: [id])
+  publicKey     UserPublicKey @relation(fields: [publicKeyId], references: [id])
+  @@unique([epochId, userId, publicKeyId])
+}
+
+model GroupMessage {
+  id            String @id @db.Uuid
+  groupId       String @db.Uuid
+  epochId       String @db.Uuid
+  senderId      String @db.Uuid
+  isEncrypted   Boolean @default(true)
+  content       String?
+  ciphertext    String?
+  iv            String?
+  aadHash       String?
+  cipherVersion String?
+  plaintextSize Int
+  createdBucket Int
+  createdAt     DateTime @default(now())
+  deletedAt     DateTime?
+  group         Group @relation(fields: [groupId], references: [id])
+  epoch         GroupEpoch @relation(fields: [epochId], references: [id])
+  sender        User @relation("SentGroupMessages", fields: [senderId], references: [id])
+  @@unique([epochId, iv])
+  @@index([groupId, createdAt(sort: Desc), id])
+}
+
+model PrivateConversation {
+  id            String @id @default(uuid()) @db.Uuid
+  participantAId String @db.Uuid
+  participantBId String @db.Uuid
+  pairHash      String @unique
+  createdAt     DateTime @default(now())
+  messages      PrivateMessage[]
+}
+
+model PrivateMessage {
+  id            String @id @db.Uuid
+  conversationId String @db.Uuid
+  senderId      String @db.Uuid
+  isEncrypted   Boolean @default(true)
+  content       String?
+  ciphertext    String?
+  iv            String?
+  aadHash       String?
+  cipherVersion String?
+  plaintextSize Int
+  createdBucket Int
+  createdAt     DateTime @default(now())
+  conversation  PrivateConversation @relation(fields: [conversationId], references: [id])
+  sender        User @relation(fields: [senderId], references: [id])
+  keyWraps      PrivateKeyWrap[]
+  @@index([conversationId, createdAt(sort: Desc), id])
+}
+
+model PrivateKeyWrap {
+  id            String @id @default(uuid()) @db.Uuid
+  messageId      String @db.Uuid
+  recipientUserId String @db.Uuid
+  publicKeyId    String @db.Uuid
+  wrappedKey     String
+  wrapAlgorithm  String
+  message        PrivateMessage @relation(fields: [messageId], references: [id])
+  recipient      User @relation(fields: [recipientUserId], references: [id])
+  publicKey      UserPublicKey @relation(fields: [publicKeyId], references: [id])
+  @@unique([messageId, recipientUserId, publicKeyId])
+}
